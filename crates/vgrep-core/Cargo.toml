@@ -9,18 +9,24 @@ repository.workspace = true
 
 [features]
 default = []
-# Exposes deterministic offline test doubles (FakeEmbedder, InMemoryStore)
-# for downstream crate integration tests (vgrep-cli, vgrep-mcp).
 test-doubles = []
 
-[lints]
-workspace = true
-
 [dependencies]
+bytemuck = "1.23"
 globset = { version = "0.4", default-features = false }
+half = "2.6"
+hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+memmap2 = "0.9"
 rusqlite = { version = "0.40", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+ureq = "3.0"
 walkdir = "2.5"
 
 [dev-dependencies]
-tempfile = "3"
+tempfile = "3.21"
+
+[lints]
+workspace = true
