@@ -15,3 +15,12 @@ test-doubles = []
 
 [lints]
 workspace = true
+
+[dependencies]
+globset = { version = "0.4", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+rusqlite = { version = "0.40", features = ["bundled"] }
+walkdir = "2.5"
+
+[dev-dependencies]
+tempfile = "3"
