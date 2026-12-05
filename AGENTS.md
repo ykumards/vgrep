@@ -23,7 +23,7 @@ docs/
    - `vgrep-core` MUST NEVER print to `stdout`/`stderr`, read CLI arguments, emit ANSI/Kitty escapes, or speak JSON-RPC/MCP.
 2. **Safety & `unsafe` Policy**:
    - Workspace lints deny `unsafe_code` by default (`unsafe_code = "deny"`).
-   - `#[allow(unsafe_code)]` is ONLY permitted inside low-level BLAS FFI (`kernels.rs`) and read-only `safetensors` memory mapping (`safetensors.rs`). Every `unsafe` block MUST have a `// SAFETY:` comment explaining why its invariants hold.
+   - `#[allow(unsafe_code)]` is ONLY permitted inside low-level BLAS FFI (`kernels.rs`) and read-only `safetensors` memory mapping (`safetensors.rs`). Express safety invariants cleanly through types, function names, and explicit bounds checks rather than comments.
 3. **No Silent Panics in Library Code**:
    - `vgrep-core` MUST NOT use `.unwrap()` or `.expect()` in production paths (tests excepted). Return typed `VgrepError` via `Result<T>`.
 4. **Testability Without Network or Weights**:
@@ -32,6 +32,11 @@ docs/
 5. **Respect File Ownership During Parallel Swarm Work**:
    - When executing a task from `docs/tasks.json`, only edit files within your task's `files_owned` scope unless coordinated with the lead/coordinator.
    - Do NOT modify `vgrep-core`'s public traits (`Embedder`, `EmbeddingStore`) unilaterally once locked without updating the RFC and notifying dependent workers.
+6. **Zero Comments in Code ("Code is Comment")**:
+   - Write zero comments in code: no `//`, `/* */`, or doc comments (`///` / `//!`), including inside `unsafe` blocks (this supersedes any `// SAFETY:` comment convention).
+   - Make naming, types, function decomposition, and module structure self-explanatory instead.
+7. **No Shortcuts**:
+   - Take no shortcuts in implementation, error handling, or verification — no stubbed or facade logic, no skipped error paths, and no weakened lints or bypassed tests.
 
 ## 3. Required Verification Commands
 
