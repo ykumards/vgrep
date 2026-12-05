@@ -1,0 +1,21 @@
+[package]
+name = "vgrep-mcp"
+description = "Local stdio MCP server for semantic image search and visual previews"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "vgrep-mcp"
+path = "src/main.rs"
+
+[dependencies]
+vgrep-core = { workspace = true }
+
+[dev-dependencies]
+vgrep-core = { workspace = true, features = ["test-doubles"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "rfc": "docs/rfc-001-architecture.md",
+  "tasks": [
+    {
+      "id": "T0-harness",
+      "title": "Workspace harness, RFC, AGENTS.md, CI, and core trait contracts",
+      "owner_role": "initializer",
+      "crate_scope": ["workspace", "vgrep-core", "vgrep-cli", "vgrep-mcp"],
+      "files_owned": [
+        "Cargo.toml",
+        "rustfmt.toml",
+        "AGENTS.md",
+        "README.md",
+        "docs/rfc-001-architecture.md",
+        "docs/tasks.json",
+        ".github/workflows/ci.yml",
+        "crates/vgrep-core/src/lib.rs",
+        "crates/vgrep-core/src/error.rs",
+        "crates/vgrep-core/src/types.rs",
+        "crates/vgrep-core/src/embedder.rs",
+        "crates/vgrep-core/src/index.rs",
+        "crates/vgrep-core/src/engine.rs",
+        "crates/vgrep-cli/src/main.rs",
+        "crates/vgrep-mcp/src/main.rs"
+      ],
+      "depends_on": [],
+      "acceptance_criteria": [
+        "3-crate Rust workspace compiles cleanly with workspace-wide clippy and unsafe_code=deny",
+        "Embedder and EmbeddingStore traits plus FakeEmbedder and InMemoryStore test doubles exist",
+        "SearchEngine works end-to-end in unit tests using test doubles without network or model weights",
+        "cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings, and cargo test --workspace all pass"
+      ],
+      "verify_cmd": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+      "status": "done",
+      "passed": true
+    },
+    {
+      "id": "T1-storage-walker",
+      "title": "File walker, image decoder/preprocessor, and SQLite WAL EmbeddingStore",
+      "owner_role": "worker-storage",
+      "crate_scope": ["vgrep-core"],
+      "files_owned": [
+        "crates/vgrep-core/src/walk.rs",
+        "crates/vgrep-core/src/image_io.rs",
+        "crates/vgrep-core/src/sqlite_store.rs",
+        "crates/vgrep-core/tests/storage_integration.rs"
+      ],
+      "depends_on": ["T0-harness"],
+      "acceptance_criteria": [
+        "Recursive directory walk supports -r/-R symlink handling, loop detection, and include/exclude/exclude-dir globs",
+        "Image decoder supports JPEG, PNG, WebP, GIF, BMP, TIFF with EXIF orientation and SigLIP 2 RGB normalization",
+        "SqliteStore implements EmbeddingStore with WAL mode, atomic model_id invalidation, and negative caching of corrupt files",
+        "Integration tests verify cache hits, mtime/size invalidation, and model change reset offline"
+      ],
+      "verify_cmd": "cargo test -p vgrep-core",
+      "status": "pending",
+      "passed": false
+    },
+    {
+      "id": "T2-siglip2-model",
+      "title": "Pure Rust + BLAS SigLIP 2 inference, safetensors mmap, tokenizer, and model fetcher",
+      "owner_role": "worker-siglip",
+      "crate_scope": ["vgrep-core"],
+      "files_owned": [
+        "crates/vgrep-core/build.rs",
+        "crates/vgrep-core/src/kernels.rs",
+        "crates/vgrep-core/src/safetensors.rs",
+        "crates/vgrep-core/src/tokenizer.rs",
+        "crates/vgrep-core/src/fetch.rs",
+        "crates/vgrep-core/src/siglip2.rs",
+        "tests/reference_siglip2.py"
+      ],
+      "depends_on": ["T0-harness"],
+      "acceptance_criteria": [
+        "Pinned google/siglip2-base-patch16-224 download with SHA-256 verification into $VGREP_HOME",
+        "Read-only mmap safetensors loader with bounds checks and documented SAFETY invariants",
+        "Vision tower (ViT-B/16 + MAP head), text tower (64-token), and calibrated sigmoid scoring implemented over CBLAS",
+        "Numerical parity test against Hugging Face transformers agrees within 1e-5 on tower outputs"
+      ],
+      "verify_cmd": "cargo test -p vgrep-core && cargo clippy -p vgrep-core --all-targets -- -D warnings",
+      "status": "pending",
+      "passed": false
+    },
+    {
+      "id": "T3-cli",
+      "title": "grep-compatible CLI with --json, --like, and Kitty/Ghostty/tmux graphics",
+      "owner_role": "worker-cli",
+      "crate_scope": ["vgrep-cli"],
+      "files_owned": [
+        "crates/vgrep-cli/"
+      ],
+      "depends_on": ["T0-harness"],
+      "acceptance_criteria": [
+        "Supports core grep flags (-r, -R, -e, -f, -t, -v, -m, -n, -H/-h, -l, -L, -c, -q, -s, -Z, --include/--exclude/--exclude-dir, --sort) and exit codes 0/1/2",
+        "Supports agent-friendly --json output and --like FILE image-to-image search",
+        "Supports Kitty graphics protocol and tmux passthrough with Unicode placeholders",
+        "CLI integration tests pass offline using FakeEmbedder"
+      ],
+      "verify_cmd": "cargo test -p vgrep-cli && cargo clippy -p vgrep-cli --all-targets -- -D warnings",
+      "status": "pending",
+      "passed": false
+    },
+    {
+      "id": "T4-mcp",
+      "title": "Local stdio MCP server for searching and visually previewing images",
+      "owner_role": "worker-mcp",
+      "crate_scope": ["vgrep-mcp"],
+      "files_owned": [
+        "crates/vgrep-mcp/",
+        "skills/vgrep/SKILL.md"
+      ],
+      "depends_on": ["T0-harness"],
+      "acceptance_criteria": [
+        "Implements stdio JSON-RPC MCP server with tools: search_images, find_similar_images, index_directory, preview_images",
+        "preview_images returns resized thumbnails as native MCP image content blocks (base64 PNG/JPEG)",
+        "Protocol tests verify initialize, tools/list, and tools/call offline using FakeEmbedder",
+        "Includes concise agent SKILL.md teaching local agents when and how to search and preview images"
+      ],
+      "verify_cmd": "cargo test -p vgrep-mcp && cargo clippy -p vgrep-mcp --all-targets -- -D warnings",
+      "status": "pending",
+      "passed": false
+    },
+    {
+      "id": "T5-integrate-release",
+      "title": "End-to-end integration, benchmarks, GitHub Release workflow, and Homebrew formula",
+      "owner_role": "coordinator",
+      "crate_scope": ["workspace", "vgrep-core", "vgrep-cli", "vgrep-mcp"],
+      "files_owned": [
+        ".github/workflows/release.yml",
+        "packaging/homebrew/vgrep.rb"
+      ],
+      "depends_on": ["T1-storage-walker", "T2-siglip2-model", "T3-cli", "T4-mcp"],
+      "acceptance_criteria": [
+        "vgrep-cli and vgrep-mcp wire real SigLIP 2 + SqliteStore end-to-end",
+        "Full workspace fmt, clippy, unit, integration, and real-model parity tests pass",
+        "GitHub Release workflow builds macOS and Linux tarballs with SHA-256 checksums"
+      ],
+      "verify_cmd": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+      "status": "pending",
+      "passed": false
+    }
+  ]
+}

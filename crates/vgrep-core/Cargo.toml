@@ -1,0 +1,17 @@
+[package]
+name = "vgrep-core"
+description = "Core semantic image search engine for vgrep"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# Exposes deterministic offline test doubles (FakeEmbedder, InMemoryStore)
+# for downstream crate integration tests (vgrep-cli, vgrep-mcp).
+test-doubles = []
+
+[lints]
+workspace = true

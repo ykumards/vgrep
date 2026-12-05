@@ -1,0 +1,21 @@
+[package]
+name = "vgrep-cli"
+description = "grep for images: semantic image search CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "vgrep"
+path = "src/main.rs"
+
+[dependencies]
+vgrep-core = { workspace = true }
+
+[dev-dependencies]
+vgrep-core = { workspace = true, features = ["test-doubles"] }
+
+[lints]
+workspace = true
