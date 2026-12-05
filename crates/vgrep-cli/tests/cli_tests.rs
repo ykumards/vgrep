@@ -908,12 +908,17 @@ fn compiled_binary_meta_and_usage_errors_and_unwired_exit_2() {
     assert_eq!(missing_val.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&missing_val.stderr).contains("requires an argument"));
 
-    let unwired = Command::new(bin)
-        .args(["red", "."])
+    let blocker_dir = TempDir::new().expect("tempdir");
+    let blocker_file = blocker_dir.path().join("not_a_dir");
+    fs::write(&blocker_file, b"x").expect("write blocker");
+    let bad_home = Command::new(bin)
+        .env("VGREP_HOME", &blocker_file)
+        .env_remove("HOME")
+        .env_remove("XDG_CACHE_HOME")
+        .args(["--no-index", "red", "."])
         .output()
-        .expect("run unwired");
-    assert_eq!(unwired.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&unwired.stderr).contains("not wired"));
+        .expect("run with invalid VGREP_HOME");
+    assert_eq!(bad_home.status.code(), Some(2));
 }
 
 struct OkModelFetcher;
@@ -1284,8 +1289,14 @@ fn append_flags_accumulate_and_compiled_binary_accepts_repeated_flags() {
         other => panic!("unexpected: {other:?}"),
     }
 
+    let blocker_dir = TempDir::new().expect("tempdir");
+    let blocker_file = blocker_dir.path().join("not_a_dir");
+    fs::write(&blocker_file, b"x").expect("write blocker");
     let bin = env!("CARGO_BIN_EXE_vgrep");
     let repeated_bin = Command::new(bin)
+        .env("VGREP_HOME", &blocker_file)
+        .env_remove("HOME")
+        .env_remove("XDG_CACHE_HOME")
         .args([
             "-t",
             "0.5",
@@ -1318,7 +1329,8 @@ fn append_flags_accumulate_and_compiled_binary_accepts_repeated_flags() {
         .expect("run repeated flags");
     let repeated_stderr = String::from_utf8_lossy(&repeated_bin.stderr);
     assert!(!repeated_stderr.contains("cannot be used multiple times"));
-    assert!(repeated_stderr.contains("not wired"));
+    assert!(!repeated_stderr.contains("Try 'vgrep --help'"));
+    assert_eq!(repeated_bin.status.code(), Some(2));
 }
 
 #[test]

@@ -685,7 +685,13 @@ fn compiled_binary_speaks_stdio_jsonrpc_and_exits_cleanly() {
     let img_path = tmp.path().join("shot.png");
     write_solid_rgb_png(&img_path, 400, 200, [10, 100, 200]);
 
+    let blocker_file = tmp.path().join("not_a_dir");
+    std::fs::write(&blocker_file, b"x").unwrap();
+
     let mut child = Command::new(env!("CARGO_BIN_EXE_vgrep-mcp"))
+        .env("VGREP_HOME", &blocker_file)
+        .env_remove("HOME")
+        .env_remove("XDG_CACHE_HOME")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

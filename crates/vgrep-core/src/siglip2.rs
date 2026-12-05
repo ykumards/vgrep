@@ -717,10 +717,43 @@ impl Embedder for Siglip2Embedder {
         }
         let side = self.config.image_size;
         let img_floats = 3 * side * side;
-        let mut batch_pixels = Vec::with_capacity(images.len() * img_floats);
-        for img in images {
-            let chw = preprocess_decoded_image(img, side)?;
-            batch_pixels.extend_from_slice(&chw);
+        if images.len() == 1 {
+            let chw = preprocess_decoded_image(&images[0], side)?;
+            return self.embed_preprocessed_pixels(&chw, 1);
+        }
+
+        let workers = std::thread::available_parallelism()
+            .map(std::num::NonZeroUsize::get)
+            .unwrap_or(1)
+            .min(images.len());
+        let chunk_images = images.len().div_ceil(workers);
+        let mut batch_pixels = vec![0.0_f32; images.len() * img_floats];
+
+        let results: Vec<Result<()>> = std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(workers);
+            for (img_chunk, out_chunk) in images
+                .chunks(chunk_images)
+                .zip(batch_pixels.chunks_mut(chunk_images * img_floats))
+            {
+                handles.push(scope.spawn(move || -> Result<()> {
+                    for (img, dst) in img_chunk.iter().zip(out_chunk.chunks_exact_mut(img_floats)) {
+                        let chw = preprocess_decoded_image(img, side)?;
+                        dst.copy_from_slice(&chw);
+                    }
+                    Ok(())
+                }));
+            }
+            handles
+                .into_iter()
+                .map(|h| {
+                    h.join()
+                        .map_err(|_| VgrepError::Model("image preprocess worker panicked".into()))?
+                })
+                .collect()
+        });
+
+        for res in results {
+            res?;
         }
         self.embed_preprocessed_pixels(&batch_pixels, images.len())
     }
