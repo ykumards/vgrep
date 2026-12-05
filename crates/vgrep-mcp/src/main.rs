@@ -1,9 +1,14 @@
 use std::process::ExitCode;
 
+use vgrep_mcp::{LocalWorkspace, McpServer, UnconfiguredEngineFactory, serve_stdio};
+
 fn main() -> ExitCode {
-    println!(
-        "vgrep-mcp {} (harness ready — MCP implementation tracked in docs/tasks.json T4-mcp)",
-        vgrep_core::VERSION
-    );
-    ExitCode::SUCCESS
+    let mut server = McpServer::new(UnconfiguredEngineFactory, LocalWorkspace);
+    match serve_stdio(&mut server) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("vgrep-mcp fatal I/O error: {err}");
+            ExitCode::FAILURE
+        }
+    }
 }
