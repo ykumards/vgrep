@@ -12,7 +12,6 @@ struct ResolvedEmbeddings {
     warnings: Vec<String>,
 }
 
-/// Orchestrates caching, batched embedding, scoring, filtering, and sorting.
 #[derive(Debug)]
 pub struct SearchEngine<E, S> {
     embedder: E,
@@ -20,26 +19,22 @@ pub struct SearchEngine<E, S> {
 }
 
 impl<E: Embedder, S: EmbeddingStore> SearchEngine<E, S> {
-    /// Creates a new search engine and ensures the store matches the embedder's model.
     pub fn new(embedder: E, mut store: S) -> Result<Self> {
         let info = embedder.model_info();
         store.ensure_model(&info.id, info.embedding_dim)?;
         Ok(Self { embedder, store })
     }
 
-    /// Borrows the underlying embedder.
     #[must_use]
     pub fn embedder(&self) -> &E {
         &self.embedder
     }
 
-    /// Borrows the underlying embedding store.
     #[must_use]
     pub fn store(&self) -> &S {
         &self.store
     }
 
-    /// Indexes all uncached or modified candidate files without running a query.
     pub fn index_candidates<F>(
         &mut self,
         candidates: &[CandidateFile],
@@ -53,7 +48,6 @@ impl<E: Embedder, S: EmbeddingStore> SearchEngine<E, S> {
         Ok((resolved.stats, resolved.warnings))
     }
 
-    /// Searches `candidates` against `query`, reusing cached embeddings where valid.
     pub fn search<F>(
         &mut self,
         query: &SearchQuery,
@@ -359,7 +353,6 @@ mod tests {
         assert_eq!(report.matches.len(), 1);
         assert_eq!(report.matches[0].path, PathBuf::from("red.png"));
 
-        // Second search should hit the cache for all 4 files (including corrupt negative cache).
         let mut second_decodes = 0usize;
         let second = engine
             .search(

@@ -54,8 +54,8 @@
         "Integration tests verify cache hits, mtime/size invalidation, and model change reset offline"
       ],
       "verify_cmd": "cargo test -p vgrep-core",
-      "status": "pending",
-      "passed": false
+      "status": "done",
+      "passed": true
     },
     {
       "id": "T2-siglip2-model",
@@ -79,8 +79,8 @@
         "Numerical parity test against Hugging Face transformers agrees within 1e-5 on tower outputs"
       ],
       "verify_cmd": "cargo test -p vgrep-core && cargo clippy -p vgrep-core --all-targets -- -D warnings",
-      "status": "pending",
-      "passed": false
+      "status": "done",
+      "passed": true
     },
     {
       "id": "T3-cli",
@@ -98,8 +98,8 @@
         "CLI integration tests pass offline using FakeEmbedder"
       ],
       "verify_cmd": "cargo test -p vgrep-cli && cargo clippy -p vgrep-cli --all-targets -- -D warnings",
-      "status": "pending",
-      "passed": false
+      "status": "done",
+      "passed": true
     },
     {
       "id": "T4-mcp",
@@ -118,8 +118,8 @@
         "Includes concise agent SKILL.md teaching local agents when and how to search and preview images"
       ],
       "verify_cmd": "cargo test -p vgrep-mcp && cargo clippy -p vgrep-mcp --all-targets -- -D warnings",
-      "status": "pending",
-      "passed": false
+      "status": "done",
+      "passed": true
     },
     {
       "id": "T5-integrate-release",

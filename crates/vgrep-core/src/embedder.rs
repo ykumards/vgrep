@@ -1,46 +1,33 @@
 use crate::error::{Result, VgrepError};
 use crate::types::{DecodedImage, ModelInfo};
 
-/// Contract implemented by every multimodal embedding backend
-/// (e.g., `SigLIP` 2 Pure Rust + BLAS, an HTTP VLM server, or `FakeEmbedder`).
 pub trait Embedder: Send + Sync {
-    /// Static model metadata used for cache invalidation and scoring defaults.
     fn model_info(&self) -> &ModelInfo;
 
-    /// Embeds a single text query into an L2-normalized vector of length `embedding_dim`.
     fn embed_text(&self, text: &str) -> Result<Vec<f32>>;
 
-    /// Embeds a batch of decoded RGB images into L2-normalized vectors of length `embedding_dim`.
     fn embed_images(&self, images: &[DecodedImage]) -> Result<Vec<Vec<f32>>>;
 
-    /// Scores a query embedding against an image embedding.
-    ///
-    /// Defaults to raw cosine similarity (dot product of L2-normalized vectors).
-    /// Calibrated models like `SigLIP` 2 override this with [`sigmoid_score`].
     fn score(&self, query: &[f32], image: &[f32]) -> f32 {
         cosine_similarity(query, image)
     }
 
-    /// Scores two image embeddings (used for `--like` / `find_similar_images`).
     fn score_image_to_image(&self, query_image: &[f32], candidate_image: &[f32]) -> f32 {
         cosine_similarity(query_image, candidate_image)
     }
 }
 
-/// Computes the dot product of two equal-length vectors (cosine similarity when unit-normalized).
 #[must_use]
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
 }
 
-/// Calibrated `SigLIP` / `SigLIP` 2 similarity: `sigmoid(scale * dot + bias)`.
 #[must_use]
 pub fn sigmoid_score(a: &[f32], b: &[f32], logit_scale: f32, logit_bias: f32) -> f32 {
     let logit = logit_scale * cosine_similarity(a, b) + logit_bias;
     1.0 / (1.0 + (-logit).exp())
 }
 
-/// Normalizes a vector in place to unit L2 length. Returns an error on a zero/non-finite vector.
 pub fn l2_normalize(vec: &mut [f32]) -> Result<()> {
     let norm_sq: f32 = vec.iter().map(|v| v * v).sum();
     if !norm_sq.is_finite() || norm_sq <= 0.0 {
@@ -55,12 +42,6 @@ pub fn l2_normalize(vec: &mut [f32]) -> Result<()> {
     Ok(())
 }
 
-/// Deterministic offline [`Embedder`] for unit and integration tests.
-///
-/// Maps image mean RGB colors into a 4D normalized vector `[r, g, b, luma]`, and
-/// maps text containing color keywords (`red`, `green`, `blue`, `white`, `bright`)
-/// into matching directions so ranking, thresholds, and `--like` can be tested
-/// reliably without model weights.
 #[cfg(any(test, feature = "test-doubles"))]
 #[derive(Debug, Clone)]
 pub struct FakeEmbedder {

@@ -2,27 +2,20 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
-/// Crate-wide result alias.
 pub type Result<T> = std::result::Result<T, VgrepError>;
 
-/// Structured errors returned by `vgrep-core`.
 #[derive(Debug)]
 pub enum VgrepError {
-    /// Filesystem or OS I/O error.
     Io {
         path: Option<PathBuf>,
         source: io::Error,
     },
-    /// Invalid configuration, query, or caller input.
     InvalidInput(String),
-    /// Model loading, tokenization, or inference failure.
     Model(String),
-    /// Image decoding or preprocessing failure.
     Image {
         path: Option<PathBuf>,
         message: String,
     },
-    /// Embedding cache / storage failure.
     Store(String),
 }
 
