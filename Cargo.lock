@@ -1071,6 +1071,11 @@ dependencies = [
 name = "vgrep-mcp"
 version = "0.2.0"
 dependencies = [
+ "base64 0.22.1",
+ "image",
+ "serde",
+ "serde_json",
+ "tempfile",
  "vgrep-core",
 ]
 
