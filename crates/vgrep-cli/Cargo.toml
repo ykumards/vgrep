@@ -7,14 +7,26 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[lib]
+name = "vgrep_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "vgrep"
 path = "src/main.rs"
 
 [dependencies]
+base64 = "0.22"
+clap = "4"
+flate2 = "1"
+globset = "0.4"
+image = "0.25"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 vgrep-core = { workspace = true }
 
 [dev-dependencies]
+tempfile = "3"
 vgrep-core = { workspace = true, features = ["test-doubles"] }
 
 [lints]
