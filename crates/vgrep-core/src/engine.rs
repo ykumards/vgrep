@@ -116,10 +116,10 @@ impl<E: Embedder, S: EmbeddingStore> SearchEngine<E, S> {
                         "at least one search pattern is required".into(),
                     ));
                 }
-                let vectors = patterns
-                    .iter()
-                    .map(|p| self.embedder.embed_text(p))
-                    .collect::<Result<Vec<_>>>()?;
+                let mut vectors = Vec::with_capacity(patterns.len());
+                for p in patterns {
+                    vectors.extend(self.embedder.embed_query(p)?);
+                }
                 Ok((vectors, false))
             }
             SearchQuery::Image(image) => {

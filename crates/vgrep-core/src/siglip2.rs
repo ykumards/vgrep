@@ -711,6 +711,11 @@ impl Embedder for Siglip2Embedder {
         self.embed_token_ids(&token_ids)
     }
 
+    fn embed_query(&self, text: &str) -> Result<Vec<Vec<f32>>> {
+        let prompts = expand_siglip2_query_prompts(text);
+        prompts.iter().map(|p| self.embed_text(p)).collect()
+    }
+
     fn embed_images(&self, images: &[DecodedImage]) -> Result<Vec<Vec<f32>>> {
         if images.is_empty() {
             return Ok(Vec::new());
@@ -764,6 +769,30 @@ impl Embedder for Siglip2Embedder {
 
     fn score_image_to_image(&self, query_image: &[f32], candidate_image: &[f32]) -> f32 {
         cosine_similarity(query_image, candidate_image)
+    }
+}
+
+fn expand_siglip2_query_prompts(text: &str) -> Vec<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return vec![String::new()];
+    }
+    let lower = trimmed.to_lowercase();
+    let word_count = lower.split_whitespace().count();
+    let already_templated = lower.starts_with("a photo of ")
+        || lower.starts_with("this is a photo of ")
+        || lower.starts_with("an image of ")
+        || lower.starts_with("a picture of ")
+        || lower.starts_with("a screenshot of ");
+
+    if word_count <= 3 && !already_templated {
+        vec![
+            lower.clone(),
+            format!("this is a photo of {lower}."),
+            format!("a photo of {lower}"),
+        ]
+    } else {
+        vec![lower]
     }
 }
 
@@ -1177,5 +1206,26 @@ mod tests {
             s_red > s_blue,
             "expected red score {s_red} > blue score {s_blue}"
         );
+    }
+
+    #[test]
+    fn expands_short_queries_with_lowercase_photo_templates() {
+        assert_eq!(
+            expand_siglip2_query_prompts("  Cat "),
+            vec![
+                "cat".to_owned(),
+                "this is a photo of cat.".to_owned(),
+                "a photo of cat".to_owned()
+            ]
+        );
+        assert_eq!(
+            expand_siglip2_query_prompts("A Photo Of a dog"),
+            vec!["a photo of a dog".to_owned()]
+        );
+        assert_eq!(
+            expand_siglip2_query_prompts("A Dog Running On The Beach"),
+            vec!["a dog running on the beach".to_owned()]
+        );
+        assert_eq!(expand_siglip2_query_prompts("   "), vec![String::new()]);
     }
 }

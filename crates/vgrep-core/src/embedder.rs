@@ -6,6 +6,10 @@ pub trait Embedder: Send + Sync {
 
     fn embed_text(&self, text: &str) -> Result<Vec<f32>>;
 
+    fn embed_query(&self, text: &str) -> Result<Vec<Vec<f32>>> {
+        Ok(vec![self.embed_text(text)?])
+    }
+
     fn embed_images(&self, images: &[DecodedImage]) -> Result<Vec<Vec<f32>>>;
 
     fn score(&self, query: &[f32], image: &[f32]) -> f32 {
