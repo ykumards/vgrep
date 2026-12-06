@@ -12,7 +12,9 @@ use vgrep_core::{
 
 use crate::backend::{FileWalker, ImageCodec, ModelFetcher, WalkConfig, read_all_bytes};
 use crate::cli::{CliArgs, ExecutionMode, ListMode};
-use crate::output::{JsonQuery, write_index_json, write_search_json, write_text_report};
+use crate::output::{
+    JsonQuery, write_index_json, write_search_json, write_text_report, write_tty_summary,
+};
 use crate::terminal::{TerminalCaps, When};
 
 pub struct CliIo<'a> {
@@ -403,6 +405,7 @@ where
     E: Embedder,
     S: EmbeddingStore,
 {
+    let started = std::time::Instant::now();
     let model_info = engine.embedder().model_info().clone();
     let search_options = SearchOptions {
         threshold: args.threshold,
@@ -469,6 +472,7 @@ where
         io.stdout,
         args,
         &mut caps,
+        io.stdout_is_tty,
         &report,
         &collection.candidates,
         stdin_img_ref,
@@ -476,6 +480,21 @@ where
     ) {
         let _ = writeln!(io.stderr, "vgrep: {err}");
         return ExitCode::from(2);
+    }
+
+    if io.stderr_is_tty
+        && !args.diagnostics.no_messages
+        && !args.diagnostics.quiet
+        && !args.count
+        && args.output.list_mode == ListMode::None
+    {
+        write_tty_summary(
+            io.stderr,
+            caps.color,
+            report.matches.len(),
+            report.stats,
+            started.elapsed().as_millis(),
+        );
     }
 
     exit_status(false, selected, collection.errors)
