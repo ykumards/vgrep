@@ -305,6 +305,26 @@ pub(crate) fn gelu_pytorch_tanh_in_place(values: &mut [f32]) {
     }
 }
 
+pub(crate) fn gelu_erf_in_place(values: &mut [f32]) {
+    let inv_sqrt2 = std::f64::consts::FRAC_1_SQRT_2;
+    for val in values {
+        let x = f64::from(*val);
+        *val = (0.5 * x * (1.0 + erf_approx(x * inv_sqrt2))) as f32;
+    }
+}
+
+fn erf_approx(x: f64) -> f64 {
+    let sign = if x < 0.0 { -1.0 } else { 1.0 };
+    let ax = x.abs();
+    let t = 1.0 / (1.0 + 0.327_591_1 * ax);
+    let y = 1.0
+        - (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t - 0.284_496_736) * t
+            + 0.254_829_592)
+            * t
+            * (-ax * ax).exp();
+    sign * y
+}
+
 pub(crate) struct AttentionInputs<'a> {
     pub(crate) query: &'a [f32],
     pub(crate) key: &'a [f32],

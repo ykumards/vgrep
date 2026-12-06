@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use clap::{Arg, ArgAction, Command};
 use globset::GlobBuilder;
-use vgrep_core::SortOrder;
+use vgrep_core::{ModelPreset, SortOrder};
 
 use crate::backend::WalkConfig;
 use crate::terminal::When;
@@ -61,6 +61,7 @@ pub struct DiagnosticConfig {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CliArgs {
     pub mode: ExecutionMode,
+    pub model: Option<ModelPreset>,
     pub patterns: Vec<String>,
     pub pattern_files: Vec<PathBuf>,
     pub like: Option<PathBuf>,
@@ -80,6 +81,7 @@ pub struct CliArgs {
 pub enum CliAction {
     Help(String),
     Version(String),
+    ListModels,
     Run(Box<CliArgs>),
 }
 
@@ -402,6 +404,19 @@ fn add_file_and_index_args(cmd: Command) -> Command {
             .overrides_with("fetch_model"),
     )
     .arg(
+        Arg::new("model")
+            .long("model")
+            .value_name("NAME")
+            .value_parser(|raw: &str| ModelPreset::parse(raw).map_err(|e| e.to_string()))
+            .overrides_with("model"),
+    )
+    .arg(
+        Arg::new("list_models")
+            .long("list-models")
+            .action(ArgAction::SetTrue)
+            .overrides_with("list_models"),
+    )
+    .arg(
         Arg::new("threads")
             .short('j')
             .long("threads")
@@ -473,9 +488,11 @@ File selection:
       --exclude-dir=GLOB    skip directories whose base name matches GLOB
 
 Index and model:
+      --model=NAME          select model: 'siglip2' (default) or 'tinyclip' (or $VGREP_MODEL)
+      --list-models         list available models and download status, then exit
       --index               index FILEs without searching
       --no-index            neither read nor write the index
-      --fetch-model         download the model and exit
+      --fetch-model         download the selected model and exit
   -j, --threads=NUM         image decoding threads (default: half the cores)
   -V, --version             print version information and exit
       --help                display this help text and exit
@@ -538,6 +555,7 @@ fn extract_cli_args(matches: &clap::ArgMatches) -> std::result::Result<CliArgs, 
 
     Ok(CliArgs {
         mode,
+        model: matches.get_one::<ModelPreset>("model").copied(),
         patterns,
         pattern_files,
         like,
@@ -611,6 +629,9 @@ where
             "vgrep {}\n",
             vgrep_core::VERSION
         )));
+    }
+    if matches.get_flag("list_models") {
+        return Ok(CliAction::ListModels);
     }
 
     extract_cli_args(&matches).map(|parsed| CliAction::Run(Box::new(parsed)))

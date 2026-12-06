@@ -1,6 +1,6 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead as _, IsTerminal as _, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use vgrep_cli::{
@@ -8,8 +8,9 @@ use vgrep_cli::{
     run_with,
 };
 use vgrep_core::{
-    DecodedImage, ModelPaths, Result, Siglip2Embedder, SqliteStore, Tokenizer, decode_image_bytes,
-    decode_image_file, ensure_model_files, model_ready, resize_rgb, vgrep_home,
+    AnyEmbedder, DecodedImage, ModelPaths, ModelPreset, Result, SqliteStore, Tokenizer,
+    decode_image_bytes, decode_image_file, ensure_model_files_for, model_ready_for, resize_rgb,
+    vgrep_home,
 };
 
 struct CoreImageCodec;
@@ -33,33 +34,50 @@ impl ImageCodec for CoreImageCodec {
     }
 }
 
-struct Siglip2ModelFetcher;
+struct PresetModelFetcher {
+    preset: ModelPreset,
+}
 
-impl ModelFetcher for Siglip2ModelFetcher {
+impl ModelFetcher for PresetModelFetcher {
     fn fetch(&self, stderr: &mut dyn io::Write, show_progress: bool) -> Result<()> {
+        let home = vgrep_home()?;
         if show_progress {
-            let home = vgrep_home()?;
             let _ = writeln!(
                 stderr,
-                "vgrep: downloading SigLIP 2 model (~1.53 GB) into {}",
-                home.display()
+                "vgrep: downloading {} ({}) into {}",
+                self.preset.name(),
+                self.preset.approx_size_label(),
+                self.preset.model_dir(&home).display()
             );
         }
-        let paths = ensure_model_files(None)?;
-        let _ = Tokenizer::load(&paths.tokenizer)?;
+        let paths = ensure_model_files_for(Some(&home), self.preset)?;
+        if self.preset == ModelPreset::Siglip2 {
+            let _ = Tokenizer::load(&paths.tokenizer)?;
+        }
         if show_progress {
-            let _ = writeln!(stderr, "vgrep: model ready");
+            let _ = writeln!(stderr, "vgrep: model '{}' ready", self.preset.name());
         }
         Ok(())
     }
 }
 
-fn spawn_background_fetch(home: &Path, stderr: &mut dyn io::Write) -> ExitCode {
+fn store_path_for(home: &Path, preset: ModelPreset) -> PathBuf {
+    match preset {
+        ModelPreset::Siglip2 => home.join("index.sqlite"),
+        ModelPreset::TinyClip => home.join("index-tinyclip.sqlite"),
+    }
+}
+
+fn spawn_background_fetch(
+    home: &Path,
+    preset: ModelPreset,
+    stderr: &mut dyn io::Write,
+) -> ExitCode {
     if let Err(err) = fs::create_dir_all(home) {
         let _ = writeln!(stderr, "vgrep: cannot create {}: {err}", home.display());
         return ExitCode::from(2);
     }
-    let log_path = home.join("fetch.log");
+    let log_path = home.join(format!("fetch-{}.log", preset.name()));
     let log_file = match OpenOptions::new()
         .create(true)
         .write(true)
@@ -87,7 +105,7 @@ fn spawn_background_fetch(home: &Path, stderr: &mut dyn io::Write) -> ExitCode {
         }
     };
     match Command::new(exe)
-        .arg("--fetch-model")
+        .args(["--model", preset.name(), "--fetch-model"])
         .stdin(Stdio::null())
         .stdout(Stdio::from(log_file))
         .stderr(Stdio::from(log_err))
@@ -96,7 +114,9 @@ fn spawn_background_fetch(home: &Path, stderr: &mut dyn io::Write) -> ExitCode {
         Ok(child) => {
             let _ = writeln!(
                 stderr,
-                "vgrep: downloading SigLIP 2 model in background (pid {}, log: {}). Re-run your search once complete.",
+                "vgrep: downloading '{}' ({}) in background (pid {}, log: {}). Re-run your search once complete.",
+                preset.name(),
+                preset.approx_size_label(),
                 child.id(),
                 log_path.display()
             );
@@ -111,27 +131,32 @@ fn spawn_background_fetch(home: &Path, stderr: &mut dyn io::Write) -> ExitCode {
 
 fn handle_missing_model(
     home: &Path,
+    preset: ModelPreset,
     no_messages: bool,
     stdin: &mut io::StdinLock<'_>,
     stderr: &mut io::StderrLock<'_>,
 ) -> ExitCode {
+    let model_dir = preset.model_dir(home);
     if !no_messages && io::stdin().is_terminal() && io::stderr().is_terminal() {
         let _ = write!(
             stderr,
-            "vgrep: SigLIP 2 model (~1.53 GB) is not downloaded yet.\nDownload in the background to {}? [y/N] ",
-            home.join(vgrep_core::fetch::MODEL_SUBDIR).display()
+            "vgrep: model '{}' ({}) is not downloaded yet.\nDownload in the background to {}? [y/N] ",
+            preset.name(),
+            preset.approx_size_label(),
+            model_dir.display()
         );
         let _ = stderr.flush();
         let mut answer = String::new();
         if stdin.read_line(&mut answer).is_ok() {
             let trimmed = answer.trim();
             if trimmed.eq_ignore_ascii_case("y") || trimmed.eq_ignore_ascii_case("yes") {
-                return spawn_background_fetch(home, stderr);
+                return spawn_background_fetch(home, preset, stderr);
             }
         }
         let _ = writeln!(
             stderr,
-            "vgrep: download skipped. Run 'vgrep --fetch-model' when ready."
+            "vgrep: download skipped. Run 'vgrep --model {} --fetch-model' when ready.",
+            preset.name()
         );
         return ExitCode::from(2);
     }
@@ -139,10 +164,40 @@ fn handle_missing_model(
     if !no_messages {
         let _ = writeln!(
             stderr,
-            "vgrep: SigLIP 2 model (~1.53 GB) is not downloaded. Run 'vgrep --fetch-model' first."
+            "vgrep: model '{}' ({}) is not downloaded. Run 'vgrep --model {} --fetch-model' first.",
+            preset.name(),
+            preset.approx_size_label(),
+            preset.name()
         );
     }
     ExitCode::from(2)
+}
+
+fn print_models(stdout: &mut io::StdoutLock<'_>, stderr: &mut io::StderrLock<'_>) -> ExitCode {
+    let home = vgrep_home().ok();
+    let active = ModelPreset::from_env().unwrap_or_default();
+    for preset in ModelPreset::all() {
+        let status = match &home {
+            Some(dir) if model_ready_for(&preset.model_dir(dir), preset) => "downloaded",
+            _ => "not downloaded",
+        };
+        let marker = if preset == active { "*" } else { " " };
+        if writeln!(
+            stdout,
+            "{marker} {:<10} [{status:<14}] {}",
+            preset.name(),
+            preset.description()
+        )
+        .is_err()
+        {
+            let _ = writeln!(stderr, "vgrep: write error");
+            return ExitCode::from(2);
+        }
+    }
+    if stdout.flush().is_err() {
+        return ExitCode::from(2);
+    }
+    ExitCode::SUCCESS
 }
 
 fn run_cli(
@@ -151,9 +206,22 @@ fn run_cli(
     stdout: &mut io::StdoutLock<'_>,
     stderr: &mut io::StderrLock<'_>,
 ) -> ExitCode {
+    let preset = match args.model {
+        Some(p) => p,
+        None => match ModelPreset::from_env() {
+            Ok(p) => p,
+            Err(err) => {
+                if !args.diagnostics.no_messages {
+                    let _ = writeln!(stderr, "vgrep: {err}");
+                }
+                return ExitCode::from(2);
+            }
+        },
+    };
+
+    let fetcher = PresetModelFetcher { preset };
     if args.mode == ExecutionMode::FetchModel {
         let show_progress = !args.diagnostics.no_messages && io::stderr().is_terminal();
-        let fetcher = Siglip2ModelFetcher;
         return match fetcher.fetch(stderr, show_progress) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
@@ -165,15 +233,8 @@ fn run_cli(
         };
     }
 
-    let model_paths = match vgrep_home() {
-        Ok(home) => {
-            let model_dir = home.join(vgrep_core::fetch::MODEL_SUBDIR);
-            if model_ready(&model_dir) {
-                ModelPaths::from_dir(model_dir)
-            } else {
-                return handle_missing_model(&home, args.diagnostics.no_messages, stdin, stderr);
-            }
-        }
+    let home = match vgrep_home() {
+        Ok(home) => home,
         Err(err) => {
             if !args.diagnostics.no_messages {
                 let _ = writeln!(stderr, "vgrep: {err}");
@@ -181,8 +242,13 @@ fn run_cli(
             return ExitCode::from(2);
         }
     };
+    let model_dir = preset.model_dir(&home);
+    if !model_ready_for(&model_dir, preset) {
+        return handle_missing_model(&home, preset, args.diagnostics.no_messages, stdin, stderr);
+    }
+    let model_paths = ModelPaths::from_dir(model_dir);
 
-    let embedder = match Siglip2Embedder::load(&model_paths) {
+    let embedder = match AnyEmbedder::load(preset, &model_paths) {
         Ok(embedder) => embedder,
         Err(err) => {
             if !args.diagnostics.no_messages {
@@ -195,7 +261,7 @@ fn run_cli(
     let store = if args.no_index {
         SqliteStore::open_in_memory()
     } else {
-        SqliteStore::open_default()
+        SqliteStore::open(&store_path_for(&home, preset))
     };
     let store = match store {
         Ok(store) => store,
@@ -209,7 +275,6 @@ fn run_cli(
 
     let walker = LocalWalker::default();
     let codec = CoreImageCodec;
-    let fetcher = Siglip2ModelFetcher;
     let mut cli_io = CliIo {
         stdin,
         stdout,
@@ -242,6 +307,7 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        Ok(CliAction::ListModels) => print_models(&mut stdout, &mut stderr),
         Ok(CliAction::Run(args)) => run_cli(&args, &mut stdin, &mut stdout, &mut stderr),
         Err(err) => {
             let _ = write!(stderr, "{err}");

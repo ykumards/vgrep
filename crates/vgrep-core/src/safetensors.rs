@@ -138,6 +138,17 @@ impl SafeTensors {
         })
     }
 
+    pub(crate) fn contains(&self, name: &str) -> bool {
+        self.tensors.contains_key(name)
+    }
+
+    pub(crate) fn shape(&self, name: &str) -> Result<&[usize]> {
+        self.tensors
+            .get(name)
+            .map(|meta| meta.shape.as_slice())
+            .ok_or_else(|| VgrepError::Model(format!("missing tensor {name}")))
+    }
+
     pub(crate) fn tensor_f32(
         &self,
         name: &str,

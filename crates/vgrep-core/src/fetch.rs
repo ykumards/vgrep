@@ -13,6 +13,114 @@ pub const MODEL_REV: &str = "75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2";
 pub const MODEL_SHORT_REV: &str = "75de2d5";
 pub const MODEL_SUBDIR: &str = "models/siglip2-base-patch16-224";
 
+pub const TINYCLIP_REPO: &str = "wkcn/TinyCLIP-ViT-40M-32-Text-19M-LAION400M";
+pub const TINYCLIP_REV: &str = "95ec8197b3f2fe7f747865c61ca556cf0768b2f7";
+pub const TINYCLIP_SHORT_REV: &str = "95ec819";
+pub const TINYCLIP_SUBDIR: &str = "models/tinyclip-vit-40m-32-text-19m";
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ModelPreset {
+    #[default]
+    Siglip2,
+    TinyClip,
+}
+
+impl ModelPreset {
+    #[must_use]
+    pub const fn all() -> [Self; 2] {
+        [Self::Siglip2, Self::TinyClip]
+    }
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Siglip2 => "siglip2",
+            Self::TinyClip => "tinyclip",
+        }
+    }
+
+    #[must_use]
+    pub const fn repo(self) -> &'static str {
+        match self {
+            Self::Siglip2 => MODEL_REPO,
+            Self::TinyClip => TINYCLIP_REPO,
+        }
+    }
+
+    #[must_use]
+    pub const fn rev(self) -> &'static str {
+        match self {
+            Self::Siglip2 => MODEL_REV,
+            Self::TinyClip => TINYCLIP_REV,
+        }
+    }
+
+    #[must_use]
+    pub const fn short_rev(self) -> &'static str {
+        match self {
+            Self::Siglip2 => MODEL_SHORT_REV,
+            Self::TinyClip => TINYCLIP_SHORT_REV,
+        }
+    }
+
+    #[must_use]
+    pub const fn subdir(self) -> &'static str {
+        match self {
+            Self::Siglip2 => MODEL_SUBDIR,
+            Self::TinyClip => TINYCLIP_SUBDIR,
+        }
+    }
+
+    #[must_use]
+    pub const fn approx_size_label(self) -> &'static str {
+        match self {
+            Self::Siglip2 => "~1.53 GB",
+            Self::TinyClip => "~323 MB",
+        }
+    }
+
+    #[must_use]
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Siglip2 => {
+                "SigLIP 2 Base (google/siglip2-base-patch16-224, ~1.53 GB, best quality & OCR, 109 languages)"
+            }
+            Self::TinyClip => {
+                "TinyCLIP ViT-40M/32 (wkcn/TinyCLIP-ViT-40M-32-Text-19M-LAION400M, ~323 MB, fast & lightweight)"
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn model_dir(self, home: &Path) -> PathBuf {
+        home.join(self.subdir())
+    }
+
+    pub fn parse(raw: &str) -> Result<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "siglip2" | "siglip" | "default" => Ok(Self::Siglip2),
+            "tinyclip" | "tiny" | "fast" | "clip" => Ok(Self::TinyClip),
+            other => Err(VgrepError::InvalidInput(format!(
+                "unknown model '{other}': expected 'siglip2' or 'tinyclip' (aliases: tiny, fast)"
+            ))),
+        }
+    }
+
+    pub fn from_env() -> Result<Self> {
+        match env::var("VGREP_MODEL") {
+            Ok(val) if !val.trim().is_empty() => Self::parse(&val),
+            _ => Ok(Self::default()),
+        }
+    }
+
+    fn assets(self) -> &'static [PinnedAsset] {
+        match self {
+            Self::Siglip2 => &PINNED_ASSETS,
+            Self::TinyClip => &TINYCLIP_ASSETS,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct PinnedAsset {
     filename: &'static str,
@@ -45,6 +153,19 @@ const PINNED_ASSETS: [PinnedAsset; 5] = [
         filename: "model.safetensors",
         size: 1_500_800_904,
         sha256: "612923381c76ec5a9bed335d1c48827e3f2e506ac31b044b63b2031fadee6a0b",
+    },
+];
+
+const TINYCLIP_ASSETS: [PinnedAsset; 2] = [
+    PinnedAsset {
+        filename: "tokenizer.json",
+        size: 2_224_041,
+        sha256: "b556ac8c99757ffb677208af34bc8c6721572114111a6e0aaf5fa69ff0b8d842",
+    },
+    PinnedAsset {
+        filename: "model.safetensors",
+        size: 336_859_508,
+        sha256: "1b08131ac0ac54429aab216c397c550527d31f5682afb5d21d35091ad39538ae",
     },
 ];
 
@@ -95,27 +216,38 @@ pub fn vgrep_home() -> Result<PathBuf> {
 
 #[must_use]
 pub fn model_ready(dir: &Path) -> bool {
-    PINNED_ASSETS.iter().all(|asset| {
+    model_ready_for(dir, ModelPreset::Siglip2)
+}
+
+#[must_use]
+pub fn model_ready_for(dir: &Path, preset: ModelPreset) -> bool {
+    preset.assets().iter().all(|asset| {
         let path = dir.join(asset.filename);
         fs::metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() == asset.size)
     })
 }
 
 pub fn ensure_model_files(cache_dir: Option<&Path>) -> Result<ModelPaths> {
+    ensure_model_files_for(cache_dir, ModelPreset::Siglip2)
+}
+
+pub fn ensure_model_files_for(cache_dir: Option<&Path>, preset: ModelPreset) -> Result<ModelPaths> {
     let base_dir = match cache_dir {
         Some(dir) => dir.to_path_buf(),
         None => vgrep_home()?,
     };
-    let model_dir = base_dir.join(MODEL_SUBDIR);
+    let model_dir = preset.model_dir(&base_dir);
     fs::create_dir_all(&model_dir).map_err(|e| VgrepError::io(&model_dir, e))?;
 
-    for asset in &PINNED_ASSETS {
+    for asset in preset.assets() {
         let dest = model_dir.join(asset.filename);
         if verify_existing_file(&dest, asset.size, asset.sha256)? {
             continue;
         }
         let url = format!(
-            "https://huggingface.co/{MODEL_REPO}/resolve/{MODEL_REV}/{}",
+            "https://huggingface.co/{}/resolve/{}/{}",
+            preset.repo(),
+            preset.rev(),
             asset.filename
         );
         download_verified(&url, &dest, asset.size, asset.sha256)?;
