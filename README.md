@@ -1,8 +1,8 @@
 # vgrep
 
-Semantic image search over local directories (`vgrep`) and a stdio MCP server (`vgrep-mcp`).
+Semantic image search and local OCR over directories (`vgrep`) plus a stdio MCP server (`vgrep-mcp`).
 
-`vgrep` matches image files against natural-language queries or a reference image using `grep`-style flags and exit codes. Inference runs in Rust over CBLAS (Apple Accelerate on macOS, OpenBLAS on Linux) with no Python or GPU runtime. Embeddings live in SQLite (WAL mode) and invalidate automatically when file size or `mtime` changes.
+`vgrep` matches image files against natural-language queries, a reference image (`--like`), or exact/regex text inside images (`--ocr`) using `grep`-style flags and exit codes. Inference runs in Rust over CBLAS (Apple Accelerate on macOS, OpenBLAS on Linux) and pure-Rust `ocrs` with no Python or GPU runtime. Embeddings and OCR text live in SQLite (WAL + FTS5) and invalidate automatically when file size or `mtime` changes.
 
 ## Usage
 
@@ -11,6 +11,7 @@ Fetch a model first (`vgrep` does not download weights on search without asking)
 ```sh
 vgrep --fetch-model                  # siglip2 (~1.53 GB, default)
 vgrep --model tinyclip --fetch-model # tinyclip (~323 MB)
+vgrep --ocr --fetch-model            # ocrs (~12.2 MB, for --ocr)
 ```
 
 Common commands:
@@ -19,6 +20,8 @@ Common commands:
 vgrep -rn "architecture diagram" ~/Desktop
 vgrep -rn --model tinyclip "whiteboard sketch" ~/Pictures
 vgrep -r --like hero.png ./assets
+vgrep --ocr -rn "connection refused|timeout" ~/Desktop
+vgrep --ocr -F -r "ECONNREFUSED" ~/Screenshots
 vgrep -r --json -m 5 "error dialog screenshot" ~/Screenshots
 vgrep --index -r ~/Photos
 vgrep --list-models
@@ -111,19 +114,23 @@ Models and caches live under `~/.cache/vgrep` (or `$XDG_CACHE_HOME/vgrep`), over
 $VGREP_HOME/
 ├── models/
 │   ├── siglip2-base-patch16-224/
-│   └── tinyclip-vit-40m-32-text-19m/
+│   ├── tinyclip-vit-40m-32-text-19m/
+│   └── ocrs/
 ├── index.sqlite
-└── index-tinyclip.sqlite
+├── index-tinyclip.sqlite
+└── ocr.sqlite
 ```
 
 ## MCP server (`vgrep-mcp`)
 
-`vgrep-mcp` speaks JSON-RPC 2.0 over stdio and accepts `--model siglip2` or `--model tinyclip` (or `VGREP_MODEL`). It exposes four tools:
+`vgrep-mcp` speaks JSON-RPC 2.0 over stdio and accepts `--model siglip2` or `--model tinyclip` (or `VGREP_MODEL`). It exposes six tools:
 
 | Tool | Behavior |
 | --- | --- |
 | `search_images` | Search a path by `query` or `queries` |
 | `find_similar_images` | Find images visually close to a reference file |
+| `ocr_search` | Search exact or regex text inside images via local OCR and SQLite FTS5 |
+| `extract_text` | Extract full OCR text lines from one or more image files |
 | `index_directory` | Populate or refresh the SQLite cache without querying |
 | `preview_images` | Resize candidate files into base64 JPEG/PNG `image` blocks with pixel dimensions and byte sizes |
 
