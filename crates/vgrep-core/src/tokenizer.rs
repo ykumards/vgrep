@@ -112,7 +112,7 @@ impl AddedTokenMatcher {
             }
         }
         for bucket in &mut buckets {
-            bucket.sort_by(|a, b| b.bytes.len().cmp(&a.bytes.len()));
+            bucket.sort_by_key(|a| std::cmp::Reverse(a.bytes.len()));
         }
         Self { buckets }
     }

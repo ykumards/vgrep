@@ -761,7 +761,7 @@ fn compiled_binary_speaks_stdio_jsonrpc_and_exits_cleanly() {
 
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success());
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, b"");
 
     let stdout_str = String::from_utf8(output.stdout).unwrap();
     let responses: Vec<Value> = stdout_str
@@ -803,7 +803,7 @@ fn local_workspace_avoids_symlink_loops_and_respects_follow_symlinks() {
         .discover_candidates(&WalkRequest::new(root))
         .unwrap();
     assert_eq!(no_follow.candidates.len(), 1);
-    assert!(no_follow.warnings.is_empty());
+    assert_eq!(no_follow.warnings, Vec::<String>::new());
 
     let mut follow_req = WalkRequest::new(root);
     follow_req.follow_symlinks = true;
@@ -852,7 +852,7 @@ fn non_utf8_stdin_emits_parse_error_and_server_stays_alive() {
 
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success());
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, b"");
 
     let bin_responses: Vec<Value> = String::from_utf8(output.stdout)
         .unwrap()
@@ -947,7 +947,7 @@ fn follow_symlinks_deduplicates_files_and_skips_diamond_dirs_without_warning() {
     walk_req.follow_symlinks = true;
     let walked = workspace.discover_candidates(&walk_req).unwrap();
     assert_eq!(walked.candidates.len(), 2);
-    assert!(walked.warnings.is_empty());
+    assert_eq!(walked.warnings, Vec::<String>::new());
 
     let mut server = build_test_server();
     let search_resp = call_tool(
@@ -966,7 +966,7 @@ fn follow_symlinks_deduplicates_files_and_skips_diamond_dirs_without_warning() {
     assert_eq!(body["matches"].as_array().unwrap().len(), 1);
     assert_eq!(body["stats"]["total_candidates"], 2);
     assert_eq!(body["stats"]["newly_embedded"], 2);
-    assert!(body["warnings"].as_array().unwrap().is_empty());
+    assert_eq!(body["warnings"], json!([]));
 }
 
 #[test]

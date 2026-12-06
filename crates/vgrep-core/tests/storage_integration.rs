@@ -275,7 +275,7 @@ fn negative_caching_persists_until_corrupt_file_is_repaired() {
         assert_eq!(decode_calls.load(Ordering::SeqCst), 0);
         assert_eq!(report.stats.cache_hits, 2);
         assert_eq!(report.stats.skipped_unreadable, 1);
-        assert!(report.warnings.is_empty());
+        assert_eq!(report.warnings, Vec::<String>::new());
     }
 
     write_solid_image(&corrupt_path, [245, 10, 10], 10, 10, ImageFormat::Png);

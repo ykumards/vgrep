@@ -932,8 +932,7 @@ impl Embedder for ClipEmbedder {
         }
 
         let workers = std::thread::available_parallelism()
-            .map(std::num::NonZeroUsize::get)
-            .unwrap_or(1)
+            .map_or(1, std::num::NonZeroUsize::get)
             .min(images.len());
         let chunk_images = images.len().div_ceil(workers);
         let mut batch_pixels = vec![0.0_f32; images.len() * img_floats];

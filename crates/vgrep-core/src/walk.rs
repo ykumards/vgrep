@@ -409,7 +409,7 @@ mod tests {
         )
         .expect("walk -r");
         assert_eq!(r_lower.candidates.len(), 1);
-        assert!(r_lower.warnings.is_empty());
+        assert_eq!(r_lower.warnings, Vec::<String>::new());
 
         let r_upper = walk_candidates(
             std::slice::from_ref(&scan_dir),

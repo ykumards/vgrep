@@ -313,7 +313,7 @@ fn walk_errors_return_exit_2_and_respect_no_messages() {
         None,
     );
     assert_eq!(silent_err.code, ExitCode::from(2));
-    assert!(silent_err.stderr.is_empty());
+    assert_eq!(silent_err.stderr, b"");
 }
 
 #[cfg(unix)]
@@ -421,7 +421,7 @@ fn output_modes_list_count_quiet_and_no_match() {
         None,
     );
     assert_eq!(quiet_ok.code, ExitCode::SUCCESS);
-    assert!(quiet_ok.stdout.is_empty());
+    assert_eq!(quiet_ok.stdout, b"");
 
     let no_match = invoke_in_dir(
         root,
@@ -433,7 +433,7 @@ fn output_modes_list_count_quiet_and_no_match() {
         None,
     );
     assert_eq!(no_match.code, ExitCode::from(1));
-    assert!(no_match.stdout.is_empty());
+    assert_eq!(no_match.stdout, b"");
 }
 
 #[test]

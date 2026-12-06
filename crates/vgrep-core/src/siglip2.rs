@@ -728,8 +728,7 @@ impl Embedder for Siglip2Embedder {
         }
 
         let workers = std::thread::available_parallelism()
-            .map(std::num::NonZeroUsize::get)
-            .unwrap_or(1)
+            .map_or(1, std::num::NonZeroUsize::get)
             .min(images.len());
         let chunk_images = images.len().div_ceil(workers);
         let mut batch_pixels = vec![0.0_f32; images.len() * img_floats];
@@ -1177,7 +1176,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
+    #[ignore = "requires downloaded SigLIP 2 weights in VGREP_HOME"]
     fn real_siglip2_model_loads_and_scores_cached_weights() {
         let paths = ensure_model_files(None).unwrap_or_else(|_| {
             let dir = vgrep_home().unwrap().join(crate::fetch::MODEL_SUBDIR);
