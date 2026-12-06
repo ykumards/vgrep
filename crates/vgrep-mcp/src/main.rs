@@ -1,8 +1,8 @@
 use std::process::ExitCode;
 
 use vgrep_core::{
-    ModelPaths, Result, SearchEngine, Siglip2Embedder, SqliteStore, ensure_model_files,
-    model_ready, vgrep_home,
+    ModelPaths, Result, SearchEngine, Siglip2Embedder, SqliteStore, VgrepError, model_ready,
+    vgrep_home,
 };
 use vgrep_mcp::{EngineFactory, LocalWorkspace, McpServer, serve_stdio};
 
@@ -15,11 +15,12 @@ impl EngineFactory for Siglip2EngineFactory {
     fn create(&mut self) -> Result<SearchEngine<Self::Embedder, Self::Store>> {
         let home = vgrep_home()?;
         let model_dir = home.join(vgrep_core::fetch::MODEL_SUBDIR);
-        let paths = if model_ready(&model_dir) {
-            ModelPaths::from_dir(model_dir)
-        } else {
-            ensure_model_files(Some(&home))?
-        };
+        if !model_ready(&model_dir) {
+            return Err(VgrepError::Model(
+                "SigLIP 2 model (~1.53 GB) is not downloaded yet. Ask the user for permission and run 'vgrep --fetch-model' first.".into(),
+            ));
+        }
+        let paths = ModelPaths::from_dir(model_dir);
         let embedder = Siglip2Embedder::load(&paths)?;
         let store = SqliteStore::open_default()?;
         SearchEngine::new(embedder, store)

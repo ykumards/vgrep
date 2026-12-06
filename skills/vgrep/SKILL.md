@@ -32,3 +32,4 @@ Use `vgrep` when you need to locate or inspect local image files (screenshots, U
 - Text search: `vgrep -rn "error dialog" ./screenshots`
 - Structured JSON output: `vgrep --json -m 5 "architecture diagram" ./docs`
 - Image-to-image similarity: `vgrep --like reference.png ./assets`
+- First-time setup: `vgrep` does not auto-download its ~1.53 GB model without permission; if missing, ask the user before running `vgrep --fetch-model`.
