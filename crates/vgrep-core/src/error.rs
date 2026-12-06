@@ -17,6 +17,7 @@ pub enum VgrepError {
         message: String,
     },
     Store(String),
+    Ocr(String),
 }
 
 impl VgrepError {
@@ -48,6 +49,7 @@ impl fmt::Display for VgrepError {
                 message,
             } => write!(f, "image error: {message}"),
             Self::Store(msg) => write!(f, "index error: {msg}"),
+            Self::Ocr(msg) => write!(f, "ocr error: {msg}"),
         }
     }
 }

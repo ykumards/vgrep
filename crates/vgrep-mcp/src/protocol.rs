@@ -3,6 +3,7 @@ use std::io::{self, BufRead, Write};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::ocr_tools::{OcrEngineFactory, OcrSlot, UnconfiguredOcrFactory};
 use crate::tools::{EngineFactory, EngineSlot, ToolDispatchError, dispatch_tool, tool_definitions};
 use crate::workspace::WorkspaceOps;
 
@@ -66,15 +67,21 @@ pub struct ServerInfo {
     pub version: String,
 }
 
-pub struct McpServer<F: EngineFactory, W: WorkspaceOps> {
+pub struct McpServer<
+    F: EngineFactory,
+    W: WorkspaceOps + Sync,
+    O: OcrEngineFactory = UnconfiguredOcrFactory,
+> {
     engine_slot: EngineSlot<F>,
+    ocr_slot: OcrSlot<O>,
     workspace: W,
 }
 
-impl<F, W> std::fmt::Debug for McpServer<F, W>
+impl<F, W, O> std::fmt::Debug for McpServer<F, W, O>
 where
     F: EngineFactory + std::fmt::Debug,
-    W: WorkspaceOps + std::fmt::Debug,
+    W: WorkspaceOps + Sync + std::fmt::Debug,
+    O: OcrEngineFactory,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("McpServer")
@@ -83,11 +90,23 @@ where
     }
 }
 
-impl<F: EngineFactory, W: WorkspaceOps> McpServer<F, W> {
+impl<F: EngineFactory, W: WorkspaceOps + Sync> McpServer<F, W, UnconfiguredOcrFactory> {
     #[must_use]
     pub fn new(factory: F, workspace: W) -> Self {
         Self {
             engine_slot: EngineSlot::new(factory),
+            ocr_slot: OcrSlot::new(UnconfiguredOcrFactory),
+            workspace,
+        }
+    }
+}
+
+impl<F: EngineFactory, W: WorkspaceOps + Sync, O: OcrEngineFactory> McpServer<F, W, O> {
+    #[must_use]
+    pub fn with_ocr(factory: F, ocr_factory: O, workspace: W) -> Self {
+        Self {
+            engine_slot: EngineSlot::new(factory),
+            ocr_slot: OcrSlot::new(ocr_factory),
             workspace,
         }
     }
@@ -153,9 +172,12 @@ impl<F: EngineFactory, W: WorkspaceOps> McpServer<F, W> {
             "initialize" => handle_initialize(params.cloned()),
             "ping" => handle_ping(params),
             "tools/list" => handle_tools_list(params),
-            "tools/call" => {
-                handle_tools_call(params.cloned(), &mut self.engine_slot, &self.workspace)
-            }
+            "tools/call" => handle_tools_call(
+                params.cloned(),
+                &mut self.engine_slot,
+                &mut self.ocr_slot,
+                &self.workspace,
+            ),
             _ => Err((METHOD_NOT_FOUND, format!("method not found: {method}"))),
         };
 
@@ -194,8 +216,8 @@ impl<F: EngineFactory, W: WorkspaceOps> McpServer<F, W> {
     }
 }
 
-pub fn serve_stdio<F: EngineFactory, W: WorkspaceOps>(
-    server: &mut McpServer<F, W>,
+pub fn serve_stdio<F: EngineFactory, W: WorkspaceOps + Sync, O: OcrEngineFactory>(
+    server: &mut McpServer<F, W, O>,
 ) -> io::Result<()> {
     let stdin = io::stdin().lock();
     let stdout = io::stdout().lock();
@@ -266,9 +288,10 @@ fn handle_tools_list(params: Option<&Value>) -> Result<Value, (i64, String)> {
     }
 }
 
-fn handle_tools_call<F: EngineFactory, W: WorkspaceOps>(
+fn handle_tools_call<F: EngineFactory, W: WorkspaceOps + Sync, O: OcrEngineFactory>(
     params: Option<Value>,
     engine_slot: &mut EngineSlot<F>,
+    ocr_slot: &mut OcrSlot<O>,
     workspace: &W,
 ) -> Result<Value, (i64, String)> {
     let Some(Value::Object(map)) = params else {
@@ -292,7 +315,7 @@ fn handle_tools_call<F: EngineFactory, W: WorkspaceOps>(
     }
 
     let arguments = map.get("arguments").cloned().unwrap_or(Value::Null);
-    match dispatch_tool(name, arguments, engine_slot, workspace) {
+    match dispatch_tool(name, arguments, engine_slot, ocr_slot, workspace) {
         Ok(result) => serde_json::to_value(result).map_err(|err| (INTERNAL_ERROR, err.to_string())),
         Err(ToolDispatchError::InvalidParams(msg)) => Err((INVALID_PARAMS, msg)),
         Err(ToolDispatchError::Internal(msg)) => Err((INTERNAL_ERROR, msg)),

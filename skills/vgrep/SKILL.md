@@ -1,11 +1,19 @@
 ---
 name: vgrep
-description: Search local images, screenshots, UI mocks, and diagrams semantically and inspect resized thumbnails via MCP tools (`search_images`, `find_similar_images`, `index_directory`, `preview_images`) or the `vgrep` CLI.
+description: Search local images, screenshots, UI mocks, and diagrams semantically or by exact OCR text, and inspect resized thumbnails via MCP tools (`search_images`, `find_similar_images`, `ocr_search`, `extract_text`, `index_directory`, `preview_images`) or the `vgrep` CLI.
 ---
 
-# vgrep — Semantic Image Search & Visual Preview
+# vgrep — Semantic Image Search, OCR & Visual Preview
 
-Use `vgrep` when you need to locate or inspect local image files (screenshots, UI captures, design mocks, architecture diagrams, photos) by visual content, embedded text/OCR, or similarity to a reference image.
+Use `vgrep` when you need to locate or inspect local image files (screenshots, UI captures, design mocks, diagrams, photos) by visual content, exact embedded text (OCR), or similarity to a reference image.
+
+## Choosing the Right Tool
+
+- **`search_images` / `vgrep`** — visual concepts, scenes, objects, colors, layouts, or diagrams (`"red error modal"`, `"cat sleeping by laptop"`).
+- **`ocr_search` / `vgrep --ocr`** — exact words, error strings, stack traces, identifiers, URLs, or regexes inside screenshots and documents (pure-Rust `ocrs`, ~12 MB model, deterministic line matches).
+- **`extract_text`** — verbatim OCR text lines from 1–32 known image paths without spending image tokens.
+- **`find_similar_images` / `vgrep --like`** — find visually similar images to a reference file.
+- **`preview_images`** — visually inspect the top 1–4 hits as resized base64 `image` blocks.
 
 ## Recommended MCP Workflow
 
@@ -29,7 +37,8 @@ Use `vgrep` when you need to locate or inspect local image files (screenshots, U
 
 ## CLI Equivalents (`vgrep`)
 
-- Text search: `vgrep -rn "error dialog" ./screenshots`
+- Visual search: `vgrep -rn "error dialog" ./screenshots`
+- Exact OCR text search: `vgrep --ocr -rn "connection refused" ./screenshots`
 - Structured JSON output: `vgrep --json -m 5 "architecture diagram" ./docs`
 - Image-to-image similarity: `vgrep --like reference.png ./assets`
-- First-time setup: `vgrep` does not auto-download its ~1.53 GB model without permission; if missing, ask the user before running `vgrep --fetch-model`.
+- First-time setup: `vgrep` never downloads weights without permission; ask the user before running `vgrep --fetch-model` (~1.53 GB SigLIP 2), `vgrep --model tinyclip --fetch-model` (~323 MB TinyCLIP), or `vgrep --ocr --fetch-model` (~12 MB `ocrs`).

@@ -31,10 +31,11 @@ fn write_solid_rgba_png(path: &Path, width: u32, height: u32, rgba: [u8; 4]) {
     DynamicImage::ImageRgba8(img).save(path).unwrap();
 }
 
-fn send_lines<F, W>(server: &mut McpServer<F, W>, lines: &[Value]) -> Vec<Value>
+fn send_lines<F, W, O>(server: &mut McpServer<F, W, O>, lines: &[Value]) -> Vec<Value>
 where
     F: vgrep_mcp::EngineFactory,
-    W: WorkspaceOps,
+    W: WorkspaceOps + Sync,
+    O: vgrep_mcp::OcrEngineFactory,
 {
     let mut input = String::new();
     for line in lines {
@@ -52,10 +53,16 @@ where
         .collect()
 }
 
-fn call_tool<F, W>(server: &mut McpServer<F, W>, id: i64, name: &str, arguments: &Value) -> Value
+fn call_tool<F, W, O>(
+    server: &mut McpServer<F, W, O>,
+    id: i64,
+    name: &str,
+    arguments: &Value,
+) -> Value
 where
     F: vgrep_mcp::EngineFactory,
-    W: WorkspaceOps,
+    W: WorkspaceOps + Sync,
+    O: vgrep_mcp::OcrEngineFactory,
 {
     let responses = send_lines(
         server,
@@ -260,7 +267,9 @@ fn tools_list_exposes_all_four_tools_with_schemas() {
             "search_images",
             "find_similar_images",
             "index_directory",
-            "preview_images"
+            "preview_images",
+            "ocr_search",
+            "extract_text"
         ]
     );
     for tool in tools {
@@ -775,7 +784,7 @@ fn compiled_binary_speaks_stdio_jsonrpc_and_exits_cleanly() {
     assert_eq!(responses[1]["id"], 2);
     assert_eq!(responses[1]["result"], json!({}));
     assert_eq!(responses[2]["id"], 3);
-    assert_eq!(responses[2]["result"]["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(responses[2]["result"]["tools"].as_array().unwrap().len(), 6);
     assert_eq!(responses[3]["id"], 4);
     assert_eq!(responses[3]["result"]["isError"], false);
     assert_eq!(
@@ -1133,4 +1142,53 @@ fn preview_and_decode_apply_exif_orientation() {
         .unwrap();
     let decoded_preview = image::load_from_memory(&decoded_preview_bytes).unwrap();
     assert_eq!(decoded_preview.dimensions(), (128, 256));
+}
+
+#[test]
+fn ocr_search_and_extract_text_work_offline_without_visual_model() {
+    use vgrep_core::OcrSearchEngine;
+    use vgrep_core::test_doubles::{FakeOcrEngine, InMemoryOcrStore, encode_fake_ocr_rgb};
+    use vgrep_mcp::{PrebuiltOcrEngineFactory, UnconfiguredEngineFactory};
+
+    let tmp = TempDir::new().unwrap();
+    let img_path = tmp.path().join("screen.png");
+    let encoded = encode_fake_ocr_rgb("service boot\nERROR: database timeout\nretrying");
+    let rgb = ImageBuffer::<Rgb<u8>, _>::from_raw(encoded.width, encoded.height, encoded.rgb)
+        .expect("rgb");
+    DynamicImage::ImageRgb8(rgb).save(&img_path).unwrap();
+
+    let ocr_engine =
+        OcrSearchEngine::new(FakeOcrEngine::default(), InMemoryOcrStore::new()).unwrap();
+    let mut server = McpServer::with_ocr(
+        UnconfiguredEngineFactory,
+        PrebuiltOcrEngineFactory::new(ocr_engine),
+        LocalWorkspace,
+    );
+
+    let search_resp = call_tool(
+        &mut server,
+        1,
+        "ocr_search",
+        &json!({
+            "query": "database timeout",
+            "path": tmp.path().to_string_lossy()
+        }),
+    );
+    assert_eq!(search_resp["result"]["isError"], false);
+    let body = parse_tool_body(&search_resp);
+    assert_eq!(body["returned"], 1);
+    assert_eq!(body["matches"][0]["line_matches"][0]["line_number"], 2);
+
+    let extract_resp = call_tool(
+        &mut server,
+        2,
+        "extract_text",
+        &json!({
+            "paths": [img_path.to_string_lossy()]
+        }),
+    );
+    assert_eq!(extract_resp["result"]["isError"], false);
+    let extract_body = parse_tool_body(&extract_resp);
+    assert_eq!(extract_body["results"][0]["cached"], true);
+    assert_eq!(extract_body["results"][0]["line_count"], 3);
 }

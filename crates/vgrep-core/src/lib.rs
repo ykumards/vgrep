@@ -6,6 +6,8 @@ pub mod fetch;
 pub mod image_io;
 pub mod index;
 mod kernels;
+pub mod ocr;
+pub mod ocr_store;
 mod safetensors;
 pub mod siglip2;
 pub mod sqlite_store;
@@ -17,6 +19,7 @@ pub mod walk;
 pub mod test_doubles {
     pub use crate::embedder::FakeEmbedder;
     pub use crate::index::InMemoryStore;
+    pub use crate::ocr::{FakeOcrEngine, InMemoryOcrStore, encode_fake_ocr_rgb};
 }
 
 pub use clip::{ClipEmbedder, ClipTokenizer};
@@ -24,14 +27,21 @@ pub use embedder::{Embedder, cosine_similarity, l2_normalize, sigmoid_score};
 pub use engine::SearchEngine;
 pub use error::{Result, VgrepError};
 pub use fetch::{
-    ModelPaths, ModelPreset, ensure_model_files, ensure_model_files_for, model_ready,
-    model_ready_for, vgrep_home,
+    ModelPaths, ModelPreset, OcrModelPaths, ensure_model_files, ensure_model_files_for,
+    ensure_ocr_model_files, model_ready, model_ready_for, ocr_model_dir, ocr_model_ready,
+    vgrep_home,
 };
 pub use image_io::{
     SIGLIP2_IMAGE_SIZE, decode_image_bytes, decode_image_file, preprocess_siglip2, resize_rgb,
     resize_thumbnail,
 };
 pub use index::{CachedEntry, EmbeddingStore};
+pub use ocr::{
+    CachedOcrEntry, ExtractedText, OCR_PREPROCESS_VERSION, OcrEngine, OcrHit, OcrLineMatch,
+    OcrModelInfo, OcrQuery, OcrSearchEngine, OcrSearchOptions, OcrSearchReport, OcrStats, OcrStore,
+    OcrsEngine, compile_patterns,
+};
+pub use ocr_store::{SqliteOcrStore, default_ocr_cache_path};
 pub use siglip2::{Siglip2Embedder, preprocess_decoded_image};
 pub use sqlite_store::{SqliteStore, default_cache_path};
 pub use tokenizer::Tokenizer;

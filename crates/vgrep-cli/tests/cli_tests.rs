@@ -1454,3 +1454,71 @@ fn local_image_codec_supports_non_png_formats_and_colour_alias() {
     assert!(out.contains("\x1b[35m\x1b[K./red.bmp\x1b[m\x1b[K"));
     assert!(out.contains("\x1b[32m"));
 }
+
+#[test]
+fn ocr_mode_flags_json_fixed_strings_and_conflicts() {
+    use vgrep_cli::{CliAction, CliIo, LocalWalker, NoopModelFetcher, parse_args, run_ocr_with};
+    use vgrep_core::test_doubles::{FakeOcrEngine, InMemoryOcrStore, encode_fake_ocr_rgb};
+
+    assert!(parse_args(["vgrep", "--ocr", "--like", "a.png"]).is_err());
+    assert!(parse_args(["vgrep", "--ocr", "-t", "0.5", "err"]).is_err());
+
+    let dir = TempDir::new().expect("tempdir");
+    let root = dir.path();
+
+    let err_rgb = encode_fake_ocr_rgb("boot ok\nError: connection refused (code 502)\nretry");
+    let err_img = RgbImage::from_raw(err_rgb.width, err_rgb.height, err_rgb.rgb).expect("rgb");
+    err_img
+        .save_with_format(root.join("term.png"), image::ImageFormat::Png)
+        .expect("save term");
+
+    let ok_rgb = encode_fake_ocr_rgb("all systems green");
+    let ok_img = RgbImage::from_raw(ok_rgb.width, ok_rgb.height, ok_rgb.rgb).expect("rgb");
+    ok_img
+        .save_with_format(root.join("ok.png"), image::ImageFormat::Png)
+        .expect("save ok");
+
+    let run_case = |argv: &[&str]| -> (ExitCode, String) {
+        let mut full = vec!["vgrep"];
+        full.extend_from_slice(argv);
+        let CliAction::Run(args) = parse_args(full).expect("parse") else {
+            panic!("expected Run");
+        };
+        let mut stdin = Cursor::new(Vec::<u8>::new());
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut io = CliIo {
+            stdin: &mut stdin,
+            stdout: &mut stdout,
+            stderr: &mut stderr,
+            stdin_is_tty: true,
+            stdout_is_tty: false,
+            stderr_is_tty: false,
+            terminal_override: None,
+        };
+        let code = run_ocr_with(
+            &args,
+            FakeOcrEngine::default(),
+            InMemoryOcrStore::new(),
+            &LocalWalker::in_dir(root),
+            &LocalImageCodec,
+            &NoopModelFetcher,
+            &mut io,
+        );
+        (code, String::from_utf8(stdout).expect("utf8"))
+    };
+
+    let (code, out) = run_case(&["--ocr", "-rn", "connection refused", "."]);
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(out.contains("./term.png:2:Error: connection refused (code 502)"));
+
+    let (code_case, _) = run_case(&["--ocr", "-r", "--no-ignore-case", "error: connection", "."]);
+    assert_eq!(code_case, ExitCode::from(1));
+
+    let (code_fixed, out_fixed) = run_case(&["--ocr", "-rF", "--json", "(code 502)", "."]);
+    assert_eq!(code_fixed, ExitCode::SUCCESS);
+    let parsed: Value = serde_json::from_str(&out_fixed).expect("json");
+    assert_eq!(parsed["mode"], "ocr");
+    assert_eq!(parsed["count"], 1);
+    assert_eq!(parsed["matches"][0]["line_matches"][0]["line_number"], 2);
+}

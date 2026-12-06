@@ -18,6 +18,9 @@ half = "2.6"
 hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
 memmap2 = "0.9"
+ocrs = "0.10.4"
+regex = "1.11"
+rten = "0.21.0"
 rusqlite = { version = "0.40", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

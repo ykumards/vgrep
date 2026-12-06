@@ -2,10 +2,31 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use vgrep_core::{
-    AnyEmbedder, ModelPaths, ModelPreset, Result, SearchEngine, SqliteStore, VgrepError,
-    model_ready_for, vgrep_home,
+    AnyEmbedder, ModelPaths, ModelPreset, OcrModelPaths, OcrSearchEngine, OcrsEngine, Result,
+    SearchEngine, SqliteOcrStore, SqliteStore, VgrepError, default_ocr_cache_path, model_ready_for,
+    ocr_model_dir, ocr_model_ready, vgrep_home,
 };
-use vgrep_mcp::{EngineFactory, LocalWorkspace, McpServer, serve_stdio};
+use vgrep_mcp::{EngineFactory, LocalWorkspace, McpServer, OcrEngineFactory, serve_stdio};
+
+struct PresetOcrFactory;
+
+impl OcrEngineFactory for PresetOcrFactory {
+    type Engine = OcrsEngine;
+    type Store = SqliteOcrStore;
+
+    fn create(&mut self) -> Result<OcrSearchEngine<Self::Engine, Self::Store>> {
+        let home = vgrep_home()?;
+        let dir = ocr_model_dir(&home);
+        if !ocr_model_ready(&dir) {
+            return Err(VgrepError::Ocr(
+                "OCR models (~12 MB) are not downloaded yet. Ask the user for permission and run 'vgrep --ocr --fetch-model' first.".into(),
+            ));
+        }
+        let engine = OcrsEngine::load(&OcrModelPaths::from_dir(dir))?;
+        let store = SqliteOcrStore::open(default_ocr_cache_path()?)?;
+        OcrSearchEngine::new(engine, store)
+    }
+}
 
 struct PresetEngineFactory {
     preset: ModelPreset,
@@ -71,7 +92,11 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let mut server = McpServer::new(PresetEngineFactory { preset }, LocalWorkspace);
+    let mut server = McpServer::with_ocr(
+        PresetEngineFactory { preset },
+        PresetOcrFactory,
+        LocalWorkspace,
+    );
     match serve_stdio(&mut server) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {

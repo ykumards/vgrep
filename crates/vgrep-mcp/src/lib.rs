@@ -1,6 +1,12 @@
+pub mod ocr_tools;
 pub mod protocol;
 pub mod tools;
 pub mod workspace;
+
+pub use ocr_tools::{
+    OcrEngineFactory, PrebuiltOcrEngineFactory, UnconfiguredOcrEngine, UnconfiguredOcrFactory,
+    UnconfiguredOcrStore,
+};
 
 pub use protocol::{
     INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, JsonRpcError,

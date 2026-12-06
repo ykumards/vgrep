@@ -58,9 +58,27 @@ pub struct DiagnosticConfig {
     pub json: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OcrConfig {
+    pub enabled: bool,
+    pub fixed_strings: bool,
+    pub ignore_case: bool,
+}
+
+impl Default for OcrConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            fixed_strings: false,
+            ignore_case: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CliArgs {
     pub mode: ExecutionMode,
+    pub ocr: OcrConfig,
     pub model: Option<ModelPreset>,
     pub patterns: Vec<String>,
     pub pattern_files: Vec<PathBuf>,
@@ -216,12 +234,31 @@ fn add_pattern_args(cmd: Command) -> Command {
             .overrides_with("invert"),
     )
     .arg(
+        Arg::new("ocr")
+            .long("ocr")
+            .action(ArgAction::SetTrue)
+            .overrides_with("ocr")
+            .conflicts_with_all(["like", "threshold"]),
+    )
+    .arg(
+        Arg::new("fixed_strings")
+            .short('F')
+            .long("fixed-strings")
+            .action(ArgAction::SetTrue)
+            .overrides_with("fixed_strings"),
+    )
+    .arg(
         Arg::new("ignore_case")
             .short('i')
             .long("ignore-case")
-            .visible_alias("no-ignore-case")
             .action(ArgAction::SetTrue)
-            .overrides_with("ignore_case"),
+            .overrides_with_all(["ignore_case", "no_ignore_case"]),
+    )
+    .arg(
+        Arg::new("no_ignore_case")
+            .long("no-ignore-case")
+            .action(ArgAction::SetTrue)
+            .overrides_with_all(["no_ignore_case", "ignore_case"]),
     )
 }
 
@@ -457,9 +494,11 @@ Pattern selection:
   -e, --regexp=PATTERN      use PATTERN; repeat to match any of several
   -f, --file=FILE           take patterns from FILE, one per line
       --like=FILE           search for images similar to FILE
+      --ocr                 extract and search text inside images using pure-Rust OCR
+  -F, --fixed-strings       interpret OCR patterns as literal strings
   -t, --threshold=SCORE     similarity needed to match (model default if omitted)
   -v, --invert-match        select images that do not match
-  -i, --ignore-case         accepted for compatibility; case never matters
+  -i, --ignore-case         ignore case distinctions (default; use --no-ignore-case in --ocr)
 
 Output control:
   -m, --max-count=NUM       show at most NUM images
@@ -501,6 +540,27 @@ standard input if it is a pipe. Embeddings are cached under $VGREP_HOME
 did, and 2 if an error occurred.
 "
     .to_owned()
+}
+
+fn extract_walk_config(matches: &clap::ArgMatches) -> WalkConfig {
+    let dereference = matches.get_flag("dereference_recursive");
+    let recursive = matches.get_flag("recursive") || dereference;
+    WalkConfig {
+        recursive,
+        dereference,
+        include: matches
+            .get_many::<String>("include")
+            .map(|vals| vals.cloned().collect())
+            .unwrap_or_default(),
+        exclude: matches
+            .get_many::<String>("exclude")
+            .map(|vals| vals.cloned().collect())
+            .unwrap_or_default(),
+        exclude_dir: matches
+            .get_many::<String>("exclude_dir")
+            .map(|vals| vals.cloned().collect())
+            .unwrap_or_default(),
+    }
 }
 
 fn extract_cli_args(matches: &clap::ArgMatches) -> std::result::Result<CliArgs, String> {
@@ -548,11 +608,13 @@ fn extract_cli_args(matches: &clap::ArgMatches) -> std::result::Result<CliArgs, 
         ListMode::None
     };
 
-    let dereference = matches.get_flag("dereference_recursive");
-    let recursive = matches.get_flag("recursive") || dereference;
-
     Ok(CliArgs {
         mode,
+        ocr: OcrConfig {
+            enabled: matches.get_flag("ocr"),
+            fixed_strings: matches.get_flag("fixed_strings"),
+            ignore_case: !matches.get_flag("no_ignore_case"),
+        },
         model: matches.get_one::<ModelPreset>("model").copied(),
         patterns,
         pattern_files,
@@ -591,22 +653,7 @@ fn extract_cli_args(matches: &clap::ArgMatches) -> std::result::Result<CliArgs, 
             no_messages: matches.get_flag("no_messages"),
             json: matches.get_flag("json"),
         },
-        walk: WalkConfig {
-            recursive,
-            dereference,
-            include: matches
-                .get_many::<String>("include")
-                .map(|vals| vals.cloned().collect())
-                .unwrap_or_default(),
-            exclude: matches
-                .get_many::<String>("exclude")
-                .map(|vals| vals.cloned().collect())
-                .unwrap_or_default(),
-            exclude_dir: matches
-                .get_many::<String>("exclude_dir")
-                .map(|vals| vals.cloned().collect())
-                .unwrap_or_default(),
-        },
+        walk: extract_walk_config(matches),
     })
 }
 

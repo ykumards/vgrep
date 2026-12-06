@@ -205,6 +205,16 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
             description: "Render resized base64 PNG or JPEG image previews as native MCP image blocks",
             input_schema: preview_images_schema(),
         },
+        ToolDefinition {
+            name: "ocr_search",
+            description: "Extract and search exact text or regexes inside images using pure-Rust OCR",
+            input_schema: crate::ocr_tools::ocr_search_schema(),
+        },
+        ToolDefinition {
+            name: "extract_text",
+            description: "Extract verbatim OCR text lines from one or more known image paths",
+            input_schema: crate::ocr_tools::extract_text_schema(),
+        },
     ]
 }
 
@@ -461,10 +471,15 @@ impl<F: EngineFactory> EngineSlot<F> {
     }
 }
 
-pub(crate) fn dispatch_tool<F: EngineFactory, W: WorkspaceOps>(
+pub(crate) fn dispatch_tool<
+    F: EngineFactory,
+    W: WorkspaceOps + Sync,
+    O: crate::ocr_tools::OcrEngineFactory,
+>(
     name: &str,
     arguments: Value,
     engine_slot: &mut EngineSlot<F>,
+    ocr_slot: &mut crate::ocr_tools::OcrSlot<O>,
     workspace: &W,
 ) -> Result<CallToolResult, ToolDispatchError> {
     match name {
@@ -472,6 +487,8 @@ pub(crate) fn dispatch_tool<F: EngineFactory, W: WorkspaceOps>(
         "find_similar_images" => handle_find_similar_images(arguments, engine_slot, workspace),
         "index_directory" => handle_index_directory(arguments, engine_slot, workspace),
         "preview_images" => handle_preview_images(arguments, workspace),
+        "ocr_search" => crate::ocr_tools::handle_ocr_search(arguments, ocr_slot, workspace),
+        "extract_text" => crate::ocr_tools::handle_extract_text(arguments, ocr_slot, workspace),
         _ => Err(ToolDispatchError::InvalidParams(format!(
             "unknown tool: {name}"
         ))),

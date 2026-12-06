@@ -18,6 +18,13 @@ pub const TINYCLIP_REV: &str = "95ec8197b3f2fe7f747865c61ca556cf0768b2f7";
 pub const TINYCLIP_SHORT_REV: &str = "95ec819";
 pub const TINYCLIP_SUBDIR: &str = "models/tinyclip-vit-40m-32-text-19m";
 
+pub const OCRS_REPO: &str = "robertknight/ocrs";
+pub const OCRS_REV: &str = "df0edd170279ab971b53e094c627255a87e1a503";
+pub const OCRS_SHORT_REV: &str = "df0edd1";
+pub const OCRS_SUBDIR: &str = "models/ocrs";
+pub const OCRS_DETECTION_FILE: &str = "text-detection-ssfbcj81.rten";
+pub const OCRS_RECOGNITION_FILE: &str = "text-rec-checkpoint-s52qdbqt.rten";
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ModelPreset {
     #[default]
@@ -169,6 +176,37 @@ const TINYCLIP_ASSETS: [PinnedAsset; 2] = [
     },
 ];
 
+const OCRS_ASSETS: [PinnedAsset; 2] = [
+    PinnedAsset {
+        filename: OCRS_DETECTION_FILE,
+        size: 2_523_564,
+        sha256: "614aafabf27c94d386f7aa036c967c2e47e4b9938fa11531ca8f5698c1ca4c36",
+    },
+    PinnedAsset {
+        filename: OCRS_RECOGNITION_FILE,
+        size: 9_716_444,
+        sha256: "606d9a0414c6b73c99df75b707c11c70d1c8b12e1d4f900922e185fc37bfca65",
+    },
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OcrModelPaths {
+    pub dir: PathBuf,
+    pub detection: PathBuf,
+    pub recognition: PathBuf,
+}
+
+impl OcrModelPaths {
+    #[must_use]
+    pub fn from_dir(dir: PathBuf) -> Self {
+        Self {
+            detection: dir.join(OCRS_DETECTION_FILE),
+            recognition: dir.join(OCRS_RECOGNITION_FILE),
+            dir,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelPaths {
     pub dir: PathBuf,
@@ -254,6 +292,42 @@ pub fn ensure_model_files_for(cache_dir: Option<&Path>, preset: ModelPreset) -> 
     }
 
     Ok(ModelPaths::from_dir(model_dir))
+}
+
+#[must_use]
+pub fn ocr_model_dir(home: &Path) -> PathBuf {
+    home.join(OCRS_SUBDIR)
+}
+
+#[must_use]
+pub fn ocr_model_ready(dir: &Path) -> bool {
+    OCRS_ASSETS.iter().all(|asset| {
+        let path = dir.join(asset.filename);
+        fs::metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() == asset.size)
+    })
+}
+
+pub fn ensure_ocr_model_files(cache_dir: Option<&Path>) -> Result<OcrModelPaths> {
+    let base_dir = match cache_dir {
+        Some(dir) => dir.to_path_buf(),
+        None => vgrep_home()?,
+    };
+    let model_dir = ocr_model_dir(&base_dir);
+    fs::create_dir_all(&model_dir).map_err(|e| VgrepError::io(&model_dir, e))?;
+
+    for asset in &OCRS_ASSETS {
+        let dest = model_dir.join(asset.filename);
+        if verify_existing_file(&dest, asset.size, asset.sha256)? {
+            continue;
+        }
+        let url = format!(
+            "https://huggingface.co/{OCRS_REPO}/resolve/{OCRS_REV}/{}",
+            asset.filename
+        );
+        download_verified(&url, &dest, asset.size, asset.sha256)?;
+    }
+
+    Ok(OcrModelPaths::from_dir(model_dir))
 }
 
 fn verify_existing_file(path: &Path, expected_size: u64, expected_sha256: &str) -> Result<bool> {
