@@ -70,7 +70,23 @@ Installs `vgrep`, `vgrep-mcp`, and `skills/vgrep/SKILL.md` under Homebrew `pkgsh
 
 ### Prebuilt binaries
 
-Tarballs for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, and `aarch64-unknown-linux-gnu` are attached to [GitHub Releases](https://github.com/ykumards/vgrep/releases). Verify downloads against `SHA256SUMS.txt` and put `vgrep` and `vgrep-mcp` on `PATH`.
+Tarballs for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, and `aarch64-unknown-linux-gnu` are attached to [GitHub Releases](https://github.com/ykumards/vgrep/releases). Verify downloads against `SHA256SUMS.txt` and put `vgrep` and `vgrep-mcp` on `PATH`. Linux binaries require `libopenblas0` at runtime.
+
+### Docker (preloaded `tinyclip` demo)
+
+The container image bundles `vgrep`, `vgrep-mcp`, `tinyclip` weights, and sample images under `/demo`:
+
+```sh
+docker run --rm -it ghcr.io/ykumards/vgrep --images=always -rn "orange cat" /demo
+docker run --rm -it -v ~/Pictures:/images:ro ghcr.io/ykumards/vgrep -rn "sunset" /images
+```
+
+To build locally from this repo:
+
+```sh
+docker build -t vgrep:demo .
+docker run --rm -it vgrep:demo --images=always -rn "orange cat" /demo
+```
 
 ### From source
 
