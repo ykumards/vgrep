@@ -222,7 +222,7 @@ fn recursive_ranking_negative_cache_and_mtime_invalidation() {
     );
     assert_eq!(first.code, ExitCode::SUCCESS);
     let lines = first.lines();
-    assert!(!lines.is_empty());
+    assert_ne!(lines, Vec::<String>::new());
     assert!(lines[0].starts_with("./red.png:"));
     assert!(first.stderr_str().contains("broken.png"));
     assert!(!first.stderr_str().contains("notes.txt"));

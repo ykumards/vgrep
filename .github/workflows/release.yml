@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -20,12 +24,16 @@ jobs:
         include:
           - os: macos-15
             target: aarch64-apple-darwin
+            smoke: true
           - os: macos-15
             target: x86_64-apple-darwin
+            smoke: false
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
+            smoke: true
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+            smoke: true
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +48,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libopenblas-dev pkg-config
       - name: Build release binaries
         run: cargo build --release --locked --target ${{ matrix.target }} --bins
+      - name: Smoke test release binaries
+        if: matrix.smoke
+        shell: bash
+        run: |
+          BIN_DIR="target/${{ matrix.target }}/release"
+          "${BIN_DIR}/vgrep" --version
+          "${BIN_DIR}/vgrep" --list-models | grep -q "siglip2"
+          printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}\n' \
+            | "${BIN_DIR}/vgrep-mcp" | grep -q "vgrep-mcp"
       - name: Package release archive
         shell: bash
         run: |
@@ -51,7 +68,11 @@ jobs:
           cp "skills/vgrep/SKILL.md" "${STAGE}/skills/vgrep/"
           cp README.md LICENSE "${STAGE}/"
           tar -czf "${STAGE}.tar.gz" "${STAGE}"
-          shasum -a 256 "${STAGE}.tar.gz" > "${STAGE}.tar.gz.sha256"
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "${STAGE}.tar.gz" > "${STAGE}.tar.gz.sha256"
+          else
+            shasum -a 256 "${STAGE}.tar.gz" > "${STAGE}.tar.gz.sha256"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
