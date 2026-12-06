@@ -652,7 +652,7 @@ fn unconfigured_engine_allows_initialize_and_preview_but_errors_on_search() {
             "method": "initialize"
         })],
     );
-    assert!(init[0]["result"]["serverInfo"]["name"] == "vgrep-mcp");
+    assert_eq!(init[0]["result"]["serverInfo"]["name"], "vgrep-mcp");
 
     let preview = call_tool(
         &mut server,
