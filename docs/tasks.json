@@ -137,8 +137,8 @@
         "GitHub Release workflow builds macOS and Linux tarballs with SHA-256 checksums"
       ],
       "verify_cmd": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
-      "status": "pending",
-      "passed": false
+      "status": "done",
+      "passed": true
     }
   ]
 }
